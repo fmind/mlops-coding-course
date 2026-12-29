@@ -1,30 +1,123 @@
-# https://mise.jdx.dev
-# Canonical task vocabulary shared by git hooks (lefthook) and CI (GitHub Actions).
+# :schema https://mise.jdx.dev/schema/mise.json
+# Docs: https://mise.jdx.dev/configuration.html
+
+min_version = "2026.12.12"
+
+[settings]
+disable_backends = ["asdf"]
+lockfile = true
+lockfile_platforms = ["linux-arm64", "linux-x64", "macos-arm64"]
+locked_require_checksum = true
+# 48h supply-chain cooldown. Temporarily set "0d" only when patching a fresh CVE.
+minimum_release_age = "2d"
+task.quiet = true
+task.run_auto_install = false
+
+[tool_config]
+locked = true
+
+[task_config]
+dir = "{{config_root}}"
 
 [env]
-_.source = ".env"
-
-[settings.task]
-run_auto_install = false
+TRIVY_NO_PROGRESS = "true"
 
 [tools]
-"aqua:rhysd/actionlint" = "1.7.12"
-"aqua:dprint/dprint" = "0.63.0"
-"aqua:gitleaks/gitleaks" = "8.30.1"
-"aqua:evilmartians/lefthook" = "2.2.1"
-"aqua:lycheeverse/lychee" = "0.24.2"
-# Python 3.14 is the tested ML stack; qualify NumPy/Numba/SHAP on 3.15 before changing the course runtime.
-"python" = "3.14.8"
-"aqua:aquasecurity/trivy" = "0.75.0"
-"aqua:astral-sh/uv" = "0.13.0"
-"aqua:zizmorcore/zizmor" = "1.30.1"
-
-# ALL
+arbitre = "3.2.0"
+betterleaks = "2.0.3"
+dprint = "0.67.2"
+lefthook = "2.3.3"
+lychee = "0.24.2"
+python = "3.15.3"
+# Used implicitly by arbitre (check:actions) to lint workflow run: scripts.
+shellcheck = "0.12.0"
+trivy = "0.77.0"
+uv = "0.14.0"
 
 [tasks.all]
-alias = "a"
-description = "Format, check, execute examples, and build the site (the canonical gate)"
-run = ["mise run format", "mise run check", "mise run test", "mise run build"]
+description = "Run offline checks and lab tests in parallel, then build the site"
+depends = ["check", "test"]
+run = [{ task = "build" }]
+
+[tasks.build]
+description = "Build the documentation site in strict mode"
+run = "uv run --locked zensical build --clean --strict"
+
+[tasks.check]
+description = "Run all offline static checks in parallel"
+depends = ["check:actions", "check:format", "check:leaks", "check:tasks"]
+
+[tasks."check:actions"]
+hide = true
+description = "Lint GitHub Actions workflows and Dependabot config offline (arbitre + shellcheck)"
+output = "summary"
+run = "arbitre"
+
+[tasks."check:format"]
+hide = true
+description = "Check config formatting, pyproject validity, and uv lockfile"
+output = "summary"
+run = [
+  "uv run --locked validate-pyproject pyproject.toml",
+  "dprint check",
+  "uv lock --check",
+]
+
+[tasks."check:leaks"]
+hide = true
+description = "Scan working-tree files for leaked secrets (betterleaks)"
+output = "summary"
+run = [
+  "betterleaks config check --config .betterleaks.toml",
+  "betterleaks fs . --config .betterleaks.toml --redact=100 --no-banner",
+]
+
+[tasks."check:links"]
+description = "Check external links in the README, AGENTS.md, and every chapter (lychee)"
+# Deliberately kept outside `check`: hits ~700 external URLs and runs monthly in links.yml.
+# 429 is accepted on purpose because rate-limiting confirms the host is live.
+run = "lychee --no-progress --max-concurrency 8 --host-concurrency 2 --host-request-interval 250ms --max-retries 3 --retry-wait-time 5 --timeout 20 --accept 200..=299,429 README.md AGENTS.md 'docs/**/*.md'"
+
+[tasks."check:tasks"]
+hide = true
+description = "Validate repository task, lockfile, and Git hook definitions"
+output = "summary"
+run = [
+  "mise tasks validate",
+  "mise lock --check",
+  "lefthook validate",
+]
+
+[tasks.clean]
+description = "Remove caches and the built site"
+run = "rm -rf .cache site"
+
+[tasks.format]
+description = "Format JSON, Markdown, TOML, and YAML config/markup files (dprint)"
+# `--allow-no-files` avoids exit 14 when only `docs/**` (excluded in dprint.jsonc) is staged.
+run = "dprint fmt --allow-no-files"
+
+[tasks.install]
+description = "Sync locked Python dependencies and install Git hooks"
+env = { UV_MALWARE_CHECK = "1" }
+run = [
+  "uv sync --locked",
+  "lefthook install",
+]
+
+[tasks.secure]
+description = "Run online security audits (weekly in security.yml)"
+output = "summary"
+run = [
+  { task = "vuln" },
+  "mise audit --no-global",
+  "trivy --quiet --config trivy.yaml fs .",
+  "arbitre --online=strict --strict-exit",
+]
+
+[tasks.serve]
+description = "Serve the documentation with live reload"
+run = "uv run --locked zensical serve -a 127.0.0.1:8000"
 
 [tasks.test]
 description = "Execute the maintained configuration and temporal evaluation labs"
@@ -33,119 +126,19 @@ run = [
   "uv run --locked examples/temporal_evaluation.py",
 ]
 
-# INSTALL
-
-[tasks.install]
-alias = "i"
-description = "Install dependencies and git hooks"
-depends = ["install:hooks"]
-
-[tasks."install:python"]
-description = "Sync dependencies (uv)"
-run = "uv sync"
-
-[tasks."install:hooks"]
-description = "Install git hooks (lefthook)"
-depends = ["install:python"]
-run = "lefthook install"
-
-# FORMAT
-
-[tasks.format]
-alias = "f"
-description = "Format all config and markup files"
-depends = ["format:dprint"]
-
-[tasks."format:dprint"]
-description = "Format JSON, Markdown, TOML, YAML (dprint)"
-# `--allow-no-files` because the pre-commit hook passes staged paths and dprint.jsonc
-# excludes `docs/**`: without it, dprint exits 14 on a commit that touches only chapter
-# files, which is every content contribution this repository asks for.
-run = "dprint fmt --allow-no-files"
-
-# CHECK
-
-[tasks.check]
-alias = "c"
-description = "Run all checks in parallel"
-depends = [
-  "check:actions",
-  "check:build",
-  "check:format",
-  "check:leaks",
-  "check:scan",
-  "check:vuln",
-]
-
-[tasks."check:actions"]
-description = "Lint and audit GitHub Actions workflows (actionlint + zizmor)"
-run = ["actionlint", "zizmor --offline .github/workflows/"]
-
-[tasks."check:build"]
-description = "Build the site in strict mode to catch broken links and config"
-run = "uv run --locked zensical build --clean --strict"
-
-[tasks."check:links"]
-description = "Check external links in the README and every chapter (lychee)"
-# Deliberately NOT in `check`. It takes minutes, hits ~700 external URLs, and most of
-# what it reports is other people's rate limiting: a full run found 63 failures, of which
-# 37 were HTTP 429 and 14 were bot-blocking 403s against only 9 genuinely dead links.
-# Wiring that into the commit gate would train everyone to ignore a red check. It runs
-# monthly and on demand from `.github/workflows/links.yml` instead, where a human reads it.
-# 429 is accepted on purpose: a host that rate-limits a scanner is a host that is up, so
-# treating it as a failure would report the opposite of what the check exists to find.
-# Per-host pacing and slower retries keep bursts off hosts such as docs.python.org, which
-# answered the 2026-10-01 CI run with 16 transient 503s while every link passed locally.
-run = "lychee --no-progress --max-concurrency 8 --host-concurrency 2 --host-request-interval 250ms --max-retries 3 --retry-wait-time 5 --timeout 20 --accept 200..=299,429 README.md AGENTS.md 'docs/**/*.md'"
-
-[tasks."check:format"]
-description = "Check formatting and config validity"
+[tasks.upgrade]
+description = "Upgrade Python deps, GitHub Actions SHAs, and dprint plugins"
+env = { UV_MALWARE_CHECK = "1" }
 run = [
-  "uv run validate-pyproject pyproject.toml",
-  "dprint check",
-  "uv lock --check",
+  "uv sync --upgrade",
+  "arbitre update --apply",
+  "dprint config update --minimum-dependency-age P2D --yes",
 ]
 
-[tasks."check:leaks"]
-description = "Audit for leaked secrets (gitleaks)"
-run = 'gitleaks git --log-opts="--max-count=100" --redact=100 --verbose'
-
-[tasks."check:scan"]
-description = "Scan the checkout for misconfigurations, secrets, and licenses (trivy)"
-# `--config` is explicit on purpose: without it a `TRIVY_CONFIG` exported in the user's
-# shell silently wins over the policy committed here, and the repository's own rules
-# never run. `fs` (not `config`) is what actually enables every scanner in trivy.yaml.
-run = "trivy --config trivy.yaml fs ."
-
-[tasks."check:vuln"]
-description = "Scan dependencies for vulnerabilities (pip-audit)"
-run = "uv run pip-audit --skip-editable --cache-dir .cache/pip-audit"
-
-# BUILD
-
-[tasks.build]
-alias = "b"
-description = "Build the documentation site"
-run = "uv run --locked zensical build --clean --strict"
-
-# UTILITIES
-
-[tasks.serve]
-alias = "s"
-description = "Serve the documentation with live reload"
-run = "uv run --locked zensical serve -a 127.0.0.1:8000"
+[tasks.vuln]
+description = "Audit locked Python dependencies for known vulnerabilities (requires network)"
+run = "uv audit --preview-features audit-command --locked"
 
 [tasks.watch]
-alias = "w"
 description = "Serve the documentation with live reload"
 depends = ["serve"]
-
-[tasks.upgrade]
-alias = "u"
-description = "Upgrade dependencies to the latest compatible versions"
-run = "uv sync --upgrade"
-
-[tasks.clean]
-alias = "n"
-description = "Remove caches and the built site"
-run = "rm -rf .cache site"

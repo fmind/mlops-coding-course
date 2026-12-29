@@ -1,31 +1,50 @@
+# yaml-language-server: $schema=https://www.schemastore.org/github-workflow.json
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 name: Security
-# Push CI scans only the latest commits, so a secret committed earlier and later
-# removed would never be seen again. This is the full-history counterpart: same
-# pinned scanners, whole history, no reports to parse — a finding fails the job.
+# Push CI scans only the working tree. This weekly audit scans full Git history,
+# locked dependencies, workflows, and mise locks online.
 on:
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
-permissions:
-  contents: read
+permissions: {}
+defaults:
+  run:
+    shell: bash
 concurrency:
   group: security
   cancel-in-progress: true
+env:
+  MISE_LOCKED: "1"
+  MISE_LOCKED_VERIFY_PROVENANCE: "1"
+  UV_LOCKED: "1"
 jobs:
   scan:
-    name: Full-history scan
-    runs-on: ubuntu-24.04
+    name: Full-history and dependency scan
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout complete history
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: false # scanners only read the checkout
-      - name: Install mise system
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+          persist-credentials: false
+      - name: Install mise and security tools
+        id: setup
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          min_version: "2026.12.12"
+          minimum_release_age: 2d
+          install_args: --locked -- arbitre betterleaks shellcheck trivy uv
+          cache: false
       - name: Scan complete Git history
-        run: gitleaks git --redact=100 --verbose
-      - name: Scan full checkout
-        run: mise run check:scan
+        run: betterleaks git --config .betterleaks.toml --include=history,merges,commit-messages,tag-messages --redact=100 --no-banner
+      - name: Run online security audit
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mise run secure

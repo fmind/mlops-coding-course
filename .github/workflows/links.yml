@@ -1,31 +1,40 @@
+# yaml-language-server: $schema=https://www.schemastore.org/github-workflow.json
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 name: Links
-# The course is mostly links to other people's work, and those rot silently: nothing in
-# push CI notices when a referenced article disappears. This is the counterpart — slow,
-# network-bound, and scheduled, so a dead link is found by a job nobody is waiting on
-# rather than by a reader.
+# The course links heavily to external references that rot silently outside offline CI.
+# This monthly check runs in the background so dead links are caught proactively.
 on:
   schedule:
     - cron: "23 4 1 * *"
   workflow_dispatch:
-permissions:
-  contents: read
+permissions: {}
+defaults:
+  run:
+    shell: bash
 concurrency:
   group: links
   cancel-in-progress: true
+env:
+  MISE_LOCKED: "1"
+  MISE_LOCKED_VERIFY_PROVENANCE: "1"
 jobs:
   check:
     name: External link check
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false # the checker only reads the checkout
-      - name: Install mise toolchain
-        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+          persist-credentials: false
+      - name: Install lychee
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          cache: true
+          min_version: "2026.12.12"
+          minimum_release_age: 2d
+          install_args: --locked -- lychee
+          cache: false
       - name: Check external links
         run: mise run check:links

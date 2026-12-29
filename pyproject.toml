@@ -34,4 +34,9 @@ dev = [
 # TOOLS
 
 [tool.uv]
+# 48h supply-chain cooldown matching mise.toml.
+exclude-newer = "2d"
+no-build = true
+# pyyaml 6.0.3 ships no cp315 wheel yet.
+no-binary-package = ["pyyaml"]
 package = false

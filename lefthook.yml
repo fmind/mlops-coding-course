@@ -1,22 +1,28 @@
-# https://lefthook.dev
-# Thin hooks: every command delegates to a `mise run` task so hooks and CI stay identical.
-# Lefthook orders commands alphabetically, so priorities are explicit: formatters (10)
-# restage before the staged secret scan (20) and the whole-tree checks (30) read from disk.
-
+# yaml-language-server: $schema=https://www.schemastore.org/lefthook.json
+# Docs: https://lefthook.dev/configuration/
+glob_matcher: doublestar
+output: [summary, failure, execution_out]
 pre-commit:
-  parallel: false
-  commands:
-    format:dprint:
-      priority: 10
-      glob: "*.{json,md,toml,yaml,yml}"
-      run: mise run format:dprint {staged_files}
-      stage_fixed: true
-    check:leaks:
-      priority: 20
-      run: mise run check:leaks --staged
-    check:
-      priority: 30
+  jobs:
+    - name: format
+      group:
+        parallel: true
+        jobs:
+          - name: docs and configs
+            glob: "**/*.{json,jsonc,md,toml,yaml,yml}"
+            exclude: "docs/**"
+            run: dprint fmt --allow-no-files -- {staged_files}
+            stage_fixed: true
+    - name: check
+      group:
+        parallel: true
+        jobs:
+          - name: leaks
+            run: betterleaks fs --config .betterleaks.toml -l warn --redact=100 --no-banner -- {staged_files}
+pre-push:
+  piped: true
+  jobs:
+    - name: check
       run: mise run check
-
-# No pre-push hook: pre-commit checks the whole tree and CI runs the complete
-# gate, including both executable labs. Run `mise run all` before delivery.
+    - name: test
+      run: mise run test
