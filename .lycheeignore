@@ -2,6 +2,7 @@
 # These are not broken links: they are anti-bot measures and rate limits. Keeping them
 # out means a finding in `mise run check:links` is worth acting on.
 https://.*\.readthedocs\.io/.*
+https://www\.codecademy\.com/.*
 https://www\.reddit\.com/.*
 https://neptune\.ai/.*
 https://towardsdatascience\.com/.*
