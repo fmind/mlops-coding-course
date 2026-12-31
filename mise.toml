@@ -23,16 +23,17 @@ dir = "{{config_root}}"
 TRIVY_NO_PROGRESS = "true"
 
 [tools]
-arbitre = "3.2.0"
-betterleaks = "2.0.3"
-dprint = "0.67.2"
-lefthook = "2.3.3"
-lychee = "0.24.2"
-python = "3.15.3"
+arbitre = "latest"
+betterleaks = "latest"
+dprint = "latest"
+lefthook = "latest"
+# Held: 0.25.0 lacks macos-arm64 release assets.
+lychee = "0.24"
+python = "3.15"
 # Used implicitly by arbitre (check:actions) to lint workflow run: scripts.
-shellcheck = "0.12.0"
-trivy = "0.77.0"
-uv = "0.14.0"
+shellcheck = "latest"
+trivy = "latest"
+uv = "latest"
 
 [tasks.all]
 description = "Run offline checks and lab tests in parallel, then build the site"
@@ -76,7 +77,7 @@ run = [
 description = "Check external links in the README, AGENTS.md, and every chapter (lychee)"
 # Deliberately kept outside `check`: hits ~700 external URLs and runs monthly in links.yml.
 # 429 is accepted on purpose because rate-limiting confirms the host is live.
-run = "lychee --no-progress --max-concurrency 8 --host-concurrency 2 --host-request-interval 250ms --max-retries 3 --retry-wait-time 5 --timeout 20 --accept 200..=299,429 README.md AGENTS.md 'docs/**/*.md'"
+run = "lychee --host-concurrency 2 --host-request-interval 250ms README.md AGENTS.md 'docs/**/*.md'"
 
 [tasks."check:tasks"]
 hide = true
@@ -110,14 +111,13 @@ description = "Run online security audits (weekly in security.yml)"
 output = "summary"
 run = [
   { task = "vuln" },
-  "mise audit --no-global",
   "trivy --quiet --config trivy.yaml fs .",
   "arbitre --online=strict --strict-exit",
 ]
 
 [tasks.serve]
 description = "Serve the documentation with live reload"
-run = "uv run --locked zensical serve -a 127.0.0.1:8000"
+run = "uv run --locked zensical serve -a 127.0.0.1:{{ get_env(name='PORT', default='8000') }}"
 
 [tasks.test]
 description = "Execute the maintained configuration and temporal evaluation labs"
@@ -127,9 +127,11 @@ run = [
 ]
 
 [tasks.upgrade]
-description = "Upgrade Python deps, GitHub Actions SHAs, and dprint plugins"
+description = "Upgrade mise tools, Python deps, GitHub Actions SHAs, and dprint plugins"
 env = { UV_MALWARE_CHECK = "1" }
 run = [
+  "mise lock --bump --yes",
+  "mise install",
   "uv sync --upgrade",
   "arbitre update --apply",
   "dprint config update --minimum-dependency-age P2D --yes",
@@ -137,7 +139,7 @@ run = [
 
 [tasks.vuln]
 description = "Audit locked Python dependencies for known vulnerabilities (requires network)"
-run = "uv audit --preview-features audit-command --locked"
+run = "uv audit --locked"
 
 [tasks.watch]
 description = "Serve the documentation with live reload"

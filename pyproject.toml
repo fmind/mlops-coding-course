@@ -26,7 +26,6 @@ Repository = "https://github.com/fmind/mlops-coding-course"
 
 [dependency-groups]
 dev = [
-  "pip-audit>=2.10.1",
   "validate-pyproject>=0.25",
   "zensical==0.0.69",
 ]
@@ -40,3 +39,4 @@ no-build = true
 # pyyaml 6.0.3 ships no cp315 wheel yet.
 no-binary-package = ["pyyaml"]
 package = false
+preview-features = ["audit-command", "malware-check"]

@@ -1,0 +1,11 @@
+# Docs: https://lychee.cli.rs/usage/config/
+# 429 is accepted on purpose because rate-limiting confirms the host is live.
+accept = ["200..=299", "429"]
+extensions = ["md"]
+hidden = true
+include_fragments = "full"
+max_concurrency = 8
+max_retries = 3
+no_progress = true
+retry_wait_time = 5
+timeout = 20
