@@ -8,7 +8,7 @@
 
 Welcome to the MLOps Coding Course, where we bridge the gap between robust software engineering and cutting-edge data science. This course is tailored for developers and data scientists aiming to master the art of building, deploying, and maintaining production-grade AI/ML systems in Python. Through a hands-on, project-based approach, you will gain the practical skills needed to excel in a real-world MLOps environment.
 
-- **Donation Link**: [https://donate.stripe.com/4gw8xT9oVbCc98s7ss](https://donate.stripe.com/4gw8xT9oVbCc98s7ss)
+- **GitHub Sponsors**: [https://github.com/sponsors/fmind](https://github.com/sponsors/fmind)
 - **GitHub Repository**: [https://github.com/fmind/mlops-coding-course](https://github.com/fmind/mlops-coding-course)
 - **[Agent Skills](https://agentskills.io/home)**: Enhance your learning with the [MLOps Coding Skills](https://github.com/fmind/mlops-coding-skills) repository. These "skills" are specialized instruction sets that you can add to your AI coding assistant (like the one you are using now) to help it understand and execute the MLOps tasks in this course more effectively.
 
