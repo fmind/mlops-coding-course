@@ -4,6 +4,7 @@
 [settings]
 disable_backends = ["asdf"]
 locked_require_checksum = true
+locked_verify_provenance = true
 lockfile = true
 lockfile_platforms = ["linux-arm64", "linux-x64", "macos-arm64"]
 # 48h supply-chain cooldown. Temporarily set "0d" only when patching a fresh CVE.
@@ -94,7 +95,7 @@ run = [
 hide = true
 description = "Verify the synced Zensical stylesheet matches the pinned theme CLI"
 output = "summary"
-run = "theme check --file themes/zensical/fmind.css=docs/stylesheets/fmind.css"
+run = "theme check --file zensical=docs/stylesheets/fmind.css"
 
 [tasks.clean]
 description = "Remove caches and the built site"
@@ -104,7 +105,7 @@ run = "rm -rf .cache site"
 description = "Sync theme stylesheet and format JSON, Markdown, TOML, and YAML config/markup files (dprint)"
 # `--allow-no-files` avoids exit 14 when only `docs/**` (excluded in dprint.jsonc) is staged.
 run = [
-  "theme sync --file themes/zensical/fmind.css=docs/stylesheets/fmind.css",
+  "theme sync --file zensical=docs/stylesheets/fmind.css",
   "dprint fmt --allow-no-files",
 ]
 
@@ -122,8 +123,9 @@ depends = ["vuln"]
 output = "summary"
 run = [
   { parallel = [
-    "trivy --quiet --config trivy.yaml fs .",
     "arbitre --online=strict --strict-exit",
+    "mise audit --no-global",
+    "trivy --quiet --config trivy.yaml fs .",
   ] },
 ]
 
