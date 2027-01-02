@@ -1,15 +1,14 @@
 # :schema https://mise.jdx.dev/schema/mise.json
 # Docs: https://mise.jdx.dev/configuration.html
 
-min_version = "2026.12.12"
-
 [settings]
 disable_backends = ["asdf"]
+locked_require_checksum = true
 lockfile = true
 lockfile_platforms = ["linux-arm64", "linux-x64", "macos-arm64"]
-locked_require_checksum = true
 # 48h supply-chain cooldown. Temporarily set "0d" only when patching a fresh CVE.
 minimum_release_age = "2d"
+minimum_release_age_excludes = ["github:fmind/theme"]
 task.quiet = true
 task.run_auto_install = false
 
@@ -26,6 +25,7 @@ TRIVY_NO_PROGRESS = "true"
 arbitre = "latest"
 betterleaks = "latest"
 dprint = "latest"
+"github:fmind/theme" = "latest"
 lefthook = "latest"
 # Held: 0.25.0 lacks macos-arm64 release assets.
 lychee = "0.24"
@@ -46,7 +46,7 @@ run = "uv run --locked zensical build --clean --strict"
 
 [tasks.check]
 description = "Run all offline static checks in parallel"
-depends = ["check:actions", "check:format", "check:leaks", "check:tasks"]
+depends = ["check:actions", "check:format", "check:leaks", "check:tasks", "check:theme"]
 
 [tasks."check:actions"]
 hide = true
@@ -68,9 +68,10 @@ run = [
 hide = true
 description = "Scan working-tree files for leaked secrets (betterleaks)"
 output = "summary"
+env.BETTERLEAKS_CONFIG = ".betterleaks.toml"
 run = [
-  "betterleaks config check --config .betterleaks.toml",
-  "betterleaks fs . --config .betterleaks.toml --redact=100 --no-banner",
+  "betterleaks config check",
+  "betterleaks fs . --redact=100 --no-banner",
 ]
 
 [tasks."check:links"]
@@ -89,14 +90,23 @@ run = [
   "lefthook validate",
 ]
 
+[tasks."check:theme"]
+hide = true
+description = "Verify the synced Zensical stylesheet matches the pinned theme CLI"
+output = "summary"
+run = "theme check --file themes/zensical/fmind.css=docs/stylesheets/fmind.css"
+
 [tasks.clean]
 description = "Remove caches and the built site"
 run = "rm -rf .cache site"
 
 [tasks.format]
-description = "Format JSON, Markdown, TOML, and YAML config/markup files (dprint)"
+description = "Sync theme stylesheet and format JSON, Markdown, TOML, and YAML config/markup files (dprint)"
 # `--allow-no-files` avoids exit 14 when only `docs/**` (excluded in dprint.jsonc) is staged.
-run = "dprint fmt --allow-no-files"
+run = [
+  "theme sync --file themes/zensical/fmind.css=docs/stylesheets/fmind.css",
+  "dprint fmt --allow-no-files",
+]
 
 [tasks.install]
 description = "Sync locked Python dependencies and install Git hooks"
@@ -108,11 +118,13 @@ run = [
 
 [tasks.secure]
 description = "Run online security audits (weekly in security.yml)"
+depends = ["vuln"]
 output = "summary"
 run = [
-  { task = "vuln" },
-  "trivy --quiet --config trivy.yaml fs .",
-  "arbitre --online=strict --strict-exit",
+  { parallel = [
+    "trivy --quiet --config trivy.yaml fs .",
+    "arbitre --online=strict --strict-exit",
+  ] },
 ]
 
 [tasks.serve]

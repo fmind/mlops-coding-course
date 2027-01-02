@@ -5,6 +5,8 @@
 
 # Environs
 .env
+.env.*
+!.env.example
 /.venv/
 
 # Websites

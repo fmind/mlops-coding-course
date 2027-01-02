@@ -38,7 +38,8 @@ theme:
   favicon: assets/favicon.ico
   palette:
     scheme: default
-    primary: indigo
+    primary: custom
+    accent: custom
 
   features:
     - content.code.copy
@@ -72,6 +73,7 @@ extra:
       - reject
       - manage
 extra_css:
+  - stylesheets/fmind.css
   - stylesheets/extra.css
 
 # Extensions
